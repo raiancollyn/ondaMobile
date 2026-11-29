@@ -59,6 +59,7 @@ public class MainActivity extends BridgeActivity {
     private String pendingCallRoomId;
     private String pendingCallGuestId;
     private String pendingCallPresenceUrl;
+    private String pendingCallPresenceToken;
     private String pendingCallGuestName;
     private int pendingCallAvatarTone;
     private int pendingCameraWidth = 1280;
@@ -145,7 +146,8 @@ public class MainActivity extends BridgeActivity {
             1280,
             720,
             30,
-            1500
+            1500,
+            null
         );
     }
 
@@ -162,11 +164,42 @@ public class MainActivity extends BridgeActivity {
         int cameraFrameRate,
         int cameraBitrate
     ) {
+        startCallWithPermissions(
+            url,
+            token,
+            roomId,
+            guestId,
+            presenceUrl,
+            guestName,
+            avatarTone,
+            cameraWidth,
+            cameraHeight,
+            cameraFrameRate,
+            cameraBitrate,
+            null
+        );
+    }
+
+    public void startCallWithPermissions(
+        String url,
+        String token,
+        String roomId,
+        String guestId,
+        String presenceUrl,
+        String guestName,
+        int avatarTone,
+        int cameraWidth,
+        int cameraHeight,
+        int cameraFrameRate,
+        int cameraBitrate,
+        String presenceToken
+    ) {
         pendingCallUrl = url;
         pendingCallToken = token;
         pendingCallRoomId = roomId;
         pendingCallGuestId = guestId;
         pendingCallPresenceUrl = presenceUrl;
+        pendingCallPresenceToken = presenceToken;
         pendingCallGuestName = guestName;
         pendingCallAvatarTone = avatarTone;
         pendingCameraWidth = cameraWidth;
@@ -212,6 +245,9 @@ public class MainActivity extends BridgeActivity {
         }
         if (pendingCallPresenceUrl != null && !pendingCallPresenceUrl.isEmpty()) {
             callIntent.putExtra(CallService.EXTRA_PRESENCE_URL, pendingCallPresenceUrl);
+        }
+        if (pendingCallPresenceToken != null && !pendingCallPresenceToken.isEmpty()) {
+            callIntent.putExtra(CallService.EXTRA_PRESENCE_TOKEN, pendingCallPresenceToken);
         }
         if (pendingCallGuestName != null && !pendingCallGuestName.isEmpty()) {
             callIntent.putExtra(CallService.EXTRA_GUEST_NAME, pendingCallGuestName);

@@ -52,21 +52,50 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Build debug APK
+      - name: Prepare release signing
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          ONDA_KEYSTORE_B64: ${{ secrets.ONDA_KEYSTORE_B64 }}
+          ONDA_KEYSTORE_PASSWORD: ${{ secrets.ONDA_KEYSTORE_PASSWORD }}
+          ONDA_KEY_ALIAS: ${{ secrets.ONDA_KEY_ALIAS }}
+          ONDA_KEY_PASSWORD: ${{ secrets.ONDA_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ONDA_KEYSTORE_B64" ]; then
+            echo "::error::ONDA_KEYSTORE_B64 não configurado: uma tag precisa de release assinada."
+            exit 1
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/android/keys"
+          echo "$ONDA_KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/android/keys/onda-release.jks"
+          cat > "$GITHUB_WORKSPACE/android/keystore.properties" <<EOF
+          storeFile=$GITHUB_WORKSPACE/android/keys/onda-release.jks
+          storePassword=$ONDA_KEYSTORE_PASSWORD
+          keyAlias=$ONDA_KEY_ALIAS
+          keyPassword=$ONDA_KEY_PASSWORD
+          EOF
+
+      - name: Build APK
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleDebug --no-daemon
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            ./gradlew assembleRelease --no-daemon
+          else
+            ./gradlew assembleDebug --no-daemon
+          fi
 
       - name: Prepare APK
         run: |
           mkdir -p release
-          cp android/app/build/outputs/apk/debug/app-debug.apk "release/Onda-Android-${GITHUB_REF_NAME}-debug.apk"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "release/Onda-Android-${GITHUB_REF_NAME}.apk"
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk "release/Onda-Android-${GITHUB_REF_NAME}-debug.apk"
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: onda-android-debug
+          name: onda-android
           path: release/*.apk
           if-no-files-found: error
 
@@ -76,6 +105,9 @@ jobs:
         with:
           files: release/*.apk
           generate_release_notes: true
+          append_body: true
+          body: |
+            **Atenção:** esta versão usa uma nova chave de assinatura. Se a instalação automática falhar, desinstale a versão anterior e instale este APK.
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

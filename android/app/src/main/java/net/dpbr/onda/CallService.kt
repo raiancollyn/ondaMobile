@@ -71,6 +71,7 @@ class CallService : LifecycleService() {
         const val EXTRA_ROOM_ID = "net.dpbr.onda.extra.ROOM_ID"
         const val EXTRA_GUEST_ID = "net.dpbr.onda.extra.GUEST_ID"
         const val EXTRA_PRESENCE_URL = "net.dpbr.onda.extra.PRESENCE_URL"
+        const val EXTRA_PRESENCE_TOKEN = "net.dpbr.onda.extra.PRESENCE_TOKEN"
         const val EXTRA_GUEST_NAME = "net.dpbr.onda.extra.GUEST_NAME"
         const val EXTRA_AVATAR_TONE = "net.dpbr.onda.extra.AVATAR_TONE"
         const val EXTRA_CAMERA_WIDTH = "net.dpbr.onda.extra.CAMERA_WIDTH"
@@ -223,6 +224,7 @@ class CallService : LifecycleService() {
     private var guestName: String? = null
     private var guestAvatarTone = 0
     private var presenceUrl: String? = null
+    private var presenceToken: String? = null
     private var heartbeatJob: Job? = null
     private var liveKitUrl: String? = null
     private var liveKitToken: String? = null
@@ -740,6 +742,7 @@ class CallService : LifecycleService() {
         guestName = intent.getStringExtra(EXTRA_GUEST_NAME)
         guestAvatarTone = intent.getIntExtra(EXTRA_AVATAR_TONE, 0)
         presenceUrl = intent.getStringExtra(EXTRA_PRESENCE_URL)
+        presenceToken = intent.getStringExtra(EXTRA_PRESENCE_TOKEN)
         cameraCaptureWidth = intent.getIntExtra(EXTRA_CAMERA_WIDTH, 1280)
         cameraCaptureHeight = intent.getIntExtra(EXTRA_CAMERA_HEIGHT, 720)
         cameraFrameRate = intent.getIntExtra(EXTRA_CAMERA_FRAME_RATE, 30)
@@ -1771,6 +1774,9 @@ class CallService : LifecycleService() {
                     readTimeout = 5000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
+                    presenceToken?.takeIf { it.isNotBlank() }?.let {
+                        setRequestProperty("X-Onda-Presence-Token", it)
+                    }
                 }
                 val safeName = (guestName ?: "Convidado").replace("\\", "\\\\").replace("\"", "\\\"")
                 val body = """{"roomId":"$room","guestId":"$guest","name":"$safeName","avatarTone":$guestAvatarTone}"""
@@ -1805,6 +1811,9 @@ class CallService : LifecycleService() {
                         readTimeout = 5000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json")
+                        presenceToken?.takeIf { it.isNotBlank() }?.let {
+                            setRequestProperty("X-Onda-Presence-Token", it)
+                        }
                     }
                     val body =
                         """{"roomId":"$room","guestId":"$guest","micOn":$microphoneEnabled,"cameraOn":$cameraEnabled,"screenOn":$screenShareEnabled,"screenWithAudio":false}"""
@@ -1862,6 +1871,9 @@ class CallService : LifecycleService() {
                         readTimeout = 4000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json")
+                        presenceToken?.takeIf { it.isNotBlank() }?.let {
+                            setRequestProperty("X-Onda-Presence-Token", it)
+                        }
                     }
                     val body =
                         """{"roomId":"$room","guestId":"$guest","speaking":$speaking}"""

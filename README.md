@@ -132,17 +132,18 @@ capacitor.config.json
 
 ## Publicações
 
-O workflow `.github/workflows/android.yml` compila o APK debug em cada push para
-`main` e publica automaticamente uma release quando uma tag `v*` é enviada.
+O workflow `.github/workflows/android.yml` compila o APK em cada push para
+`main` (artefato debug) e publica uma release **assinada com a chave de release**
+quando uma tag `v*` é enviada.
 
 ```powershell
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.18
+git push origin v0.2.18
 ```
 
-O APK publicado é **debug-signed**, adequado para testes e instalação via APK.
-Para a Play Store será necessário configurar um keystore de release nos secrets
-do GitHub e um build `assembleRelease` assinado.
+O APK da release é gerado por `assembleRelease` e falha se a chave de release
+não estiver configurada — um APK debug nunca é publicado como versão.
+
 ## Atualizações no aplicativo
 
 O app verifica a release mais recente do repositório `raiancollyn/ondaMobile`
@@ -157,17 +158,83 @@ nova:
 
 O botão **Depois** ignora aquela versão até surgir uma release mais nova.
 
-### Assinatura dos APKs debug
+### Assinatura de release
 
-Os APKs debug usam o keystore fixo `android/app/onda-debug.keystore`, com
-credenciais de desenvolvimento. Isso é necessário para que uma atualização
-possa ser instalada por cima da versão anterior; sem um keystore fixo, cada
-build do GitHub Actions usaria uma chave diferente e o Android recusaria a
-atualização.
+O APK publicado usa uma chave de release própria. A chave **nunca** entra no
+repositório: `android/keystore.properties` e os arquivos `*.jks`/`*.keystore`
+estão no `.gitignore`, e o antigo `android/app/onda-debug.keystore` (chave debug
+com senha pública, que servia como assinatura de produção) foi removido do
+versionamento.
 
-> Quem instalou uma versão anterior à v0.2.8, assinada com outra chave debug,
-> precisa desinstalar uma vez e instalar a v0.2.8. Depois disso, as próximas
-> atualizações assinadas com `onda-debug.keystore` instalam normalmente.
+#### Criar a chave (uma vez, fora do repositório)
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.onda\release"
+keytool -genkeypair -v -keystore "$env:USERPROFILE\.onda\release\onda-release.jks" `
+  -alias onda -keyalg RSA -keysize 4096 -validity 10000 -storetype PKCS12 `
+  -storepass "SUA-SENHA" -keypass "SUA-SENHA" `
+  -dname "CN=Onda, OU=Mobile, O=DPBR, L=Sao Paulo, ST=SP, C=BR"
+```
+
+Guarde o `.jks` e a senha fora do repositório e faça backup: sem eles não é
+possível publicar atualizações. Evite `\`, `:`, `=` e `$` na senha para não
+precisar de escape no `keystore.properties` e nos secrets.
+
+#### Build local
+
+Crie `android/keystore.properties` (ignorado pelo git):
+
+```properties
+storeFile=C:/Users/voce/.onda/release/onda-release.jks
+storePassword=SUA-SENHA
+keyAlias=onda
+keyPassword=SUA-SENHA
+```
+
+```powershell
+cd android
+.\gradlew.bat assembleRelease
+```
+
+Sem esse arquivo, `assembleRelease` sai sem assinatura. `assembleDebug` usa a
+chave debug padrão da máquina ou o `android/app/onda-debug.keystore` local, se
+ele ainda existir.
+
+#### GitHub Actions
+
+Cadastre em **Settings → Secrets and variables → Actions**:
+
+| Secret | Valor |
+| --- | --- |
+| `ONDA_KEYSTORE_B64` | keystore em base64 |
+| `ONDA_KEYSTORE_PASSWORD` | senha do keystore |
+| `ONDA_KEY_ALIAS` | `onda` |
+| `ONDA_KEY_PASSWORD` | senha da chave (igual à do keystore em PKCS12) |
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.onda\release\onda-release.jks")) | Set-Clipboard
+```
+
+```bash
+base64 -w0 onda-release.jks
+```
+
+Uma build de tag exige os quatro secrets; sem eles o job falha em vez de
+publicar um APK debug.
+
+#### Migração para a nova chave
+
+A v0.2.18 muda a assinatura. Quem tem uma versão anterior precisa
+**desinstalar e instalar de novo** uma única vez — o app perde apenas o cookie
+de identidade (nome e avatar voltam ao padrão). O texto da release no workflow
+já avisa isso.
+
+#### Checklist de publicação
+
+1. Atualize `versionCode` e `versionName` em `android/app/build.gradle`.
+2. `git tag vX.Y.Z` e `git push origin vX.Y.Z`.
+3. Atualize `projetoOnda/wwwroot/updates/android.json` com `version` e a URL do
+   asset `Onda-Android-vX.Y.Z.apk`.
 
 ### Manifesto de atualização do APK
 

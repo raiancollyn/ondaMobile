@@ -9,3 +9,6 @@ android/.idea/
 .DS_Store
 Thumbs.db
 *.apk
+*.jks
+*.keystore
+android/keystore.properties

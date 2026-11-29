@@ -59,7 +59,8 @@ public class OndaMediaPlugin extends Plugin {
                 cameraWidth,
                 cameraHeight,
                 cameraFrameRate,
-                cameraBitrate
+                cameraBitrate,
+                call.getString("presenceToken")
             );
         } else {
             Intent intent = new Intent(getContext(), CallService.class)
@@ -69,6 +70,7 @@ public class OndaMediaPlugin extends Plugin {
                 .putExtra(CallService.EXTRA_ROOM_ID, call.getString("roomId"))
                 .putExtra(CallService.EXTRA_GUEST_ID, call.getString("guestId"))
                 .putExtra(CallService.EXTRA_PRESENCE_URL, call.getString("presenceUrl"))
+                .putExtra(CallService.EXTRA_PRESENCE_TOKEN, call.getString("presenceToken"))
                 .putExtra(CallService.EXTRA_GUEST_NAME, call.getString("guestName"))
                 .putExtra(CallService.EXTRA_AVATAR_TONE, call.getInt("avatarTone", 0))
                 .putExtra(CallService.EXTRA_CAMERA_WIDTH, cameraWidth)
