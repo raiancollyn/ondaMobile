@@ -158,6 +158,12 @@ nova:
 
 O botão **Depois** ignora aquela versão até surgir uma release mais nova.
 
+Antes de abrir o instalador, o app compara a assinatura do APK baixado com a da
+versão instalada. Quando elas diferem (troca de keystore), o APK é copiado para
+a pasta pública `Downloads` e o app mostra **Reinstalação necessária**, com o
+botão **Desinstalar** e o nome do arquivo salvo, em vez de deixar o Android
+exibir o erro genérico.
+
 ### Assinatura de release
 
 O APK publicado usa uma chave de release própria. A chave **nunca** entra no

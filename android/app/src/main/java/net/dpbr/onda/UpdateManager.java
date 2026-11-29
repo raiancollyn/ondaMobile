@@ -4,17 +4,22 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Log;
 import android.widget.Toast;
@@ -26,11 +31,17 @@ import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -92,7 +103,7 @@ final class UpdateManager {
 
                 File file = downloadedFile();
                 if (file != null && file.isFile() && file.length() > 0) {
-                    install(file);
+                    handleDownloadedApk(file);
                 } else {
                     Uri uri = downloadManager.getUriForDownloadedFile(id);
                     if (uri != null) {
@@ -386,6 +397,209 @@ final class UpdateManager {
 
         File directory = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
         return directory == null ? null : new File(directory, downloadFileName);
+    }
+
+    /**
+     * Confere a assinatura antes de abrir o instalador. Uma troca de chave faria
+     * o Android recusar a instalação com uma mensagem genérica; aqui explicamos o
+     * que fazer e deixamos o APK salvo para depois da desinstalação.
+     */
+    private void handleDownloadedApk(File file) {
+        executor.execute(() -> {
+            if (hasMatchingSignature(file)) {
+                mainHandler.post(() -> install(file));
+                return;
+            }
+
+            String savedName = exportToPublicDownloads(file);
+            mainHandler.post(() -> showReinstallDialog(savedName));
+        });
+    }
+
+    private boolean hasMatchingSignature(File apk) {
+        try {
+            PackageManager manager = activity.getPackageManager();
+            int flags = Build.VERSION.SDK_INT >= 28
+                ? PackageManager.GET_SIGNING_CERTIFICATES
+                : PackageManager.GET_SIGNATURES;
+            PackageInfo installed = manager.getPackageInfo(activity.getPackageName(), flags);
+            PackageInfo candidate = manager.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
+            if (candidate == null) {
+                // Sem acesso ao pacote, deixa o instalador do Android decidir.
+                return true;
+            }
+
+            Set<String> current = signatureDigests(installed);
+            Set<String> downloaded = signatureDigests(candidate);
+            if (current.isEmpty() || downloaded.isEmpty()) {
+                return true;
+            }
+
+            return current.equals(downloaded);
+        } catch (Exception error) {
+            Log.w(TAG, "Não foi possível comparar a assinatura do APK baixado.", error);
+            return true;
+        }
+    }
+
+    private static Set<String> signatureDigests(PackageInfo info) {
+        Set<String> digests = new HashSet<>();
+        Signature[] signatures = null;
+        if (Build.VERSION.SDK_INT >= 28 && info.signingInfo != null) {
+            signatures = info.signingInfo.getApkContentsSigners();
+        }
+        if (signatures == null) {
+            signatures = info.signatures;
+        }
+        if (signatures == null) {
+            return digests;
+        }
+
+        try {
+            MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
+            for (Signature signature : signatures) {
+                byte[] hash = sha256.digest(signature.toByteArray());
+                StringBuilder text = new StringBuilder(hash.length * 2);
+                for (byte value : hash) {
+                    text.append(String.format(Locale.US, "%02x", value & 0xff));
+                }
+                digests.add(text.toString());
+            }
+        } catch (Exception error) {
+            Log.w(TAG, "Não foi possível calcular a assinatura do pacote.", error);
+        }
+
+        return digests;
+    }
+
+    private void showReinstallDialog(String savedName) {
+        if (activity.isFinishing() ||
+            (Build.VERSION.SDK_INT >= 17 && activity.isDestroyed())) {
+            return;
+        }
+
+        StringBuilder message = new StringBuilder()
+            .append("Esta atualização usa uma nova chave de assinatura, e o Android ")
+            .append("não consegue instalá-la por cima da versão atual.\n\n");
+
+        if (savedName != null) {
+            message.append("O APK novo já foi salvo em Downloads como ")
+                .append(savedName)
+                .append(".\n\nToque em Desinstalar e depois abra esse arquivo para instalar.\n\n");
+        } else {
+            message.append("Desinstale o Onda e instale a versão nova pelo site ")
+                .append("(onda.dpbr.net/download/android).\n\n");
+        }
+
+        message.append("Suas salas e mensagens continuam no servidor; apenas seu nome ")
+            .append("e avatar voltam ao padrão.");
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity)
+            .setTitle("Reinstalação necessária")
+            .setMessage(message.toString())
+            .setNegativeButton("Agora não", null);
+
+        if (savedName != null) {
+            builder.setPositiveButton("Desinstalar", (dialog, which) -> requestUninstall());
+        } else {
+            builder.setPositiveButton("Abrir site", (dialog, which) -> openDownloadPage());
+        }
+
+        builder.show();
+    }
+
+    private void requestUninstall() {
+        try {
+            Intent intent = new Intent(
+                Intent.ACTION_DELETE,
+                Uri.parse("package:" + activity.getPackageName()));
+            activity.startActivity(intent);
+        } catch (Exception error) {
+            Toast.makeText(activity,
+                "Desinstale o Onda pelas configurações do Android.",
+                Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openDownloadPage() {
+        try {
+            Intent intent = new Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://onda.dpbr.net/download/android"));
+            activity.startActivity(intent);
+        } catch (Exception error) {
+            Toast.makeText(activity,
+                "Abra onda.dpbr.net/download/android no navegador.",
+                Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /**
+     * Copia o APK para a pasta pública Downloads (Android 10+) para que ele
+     * sobreviva à desinstalação. Retorna o nome final do arquivo ou null.
+     */
+    private String exportToPublicDownloads(File apk) {
+        if (Build.VERSION.SDK_INT < 29) {
+            return null;
+        }
+
+        Uri target = null;
+        ContentResolver resolver = activity.getContentResolver();
+        try {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Downloads.DISPLAY_NAME, apk.getName());
+            values.put(MediaStore.Downloads.MIME_TYPE, APK_MIME);
+            values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+            target = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (target == null) {
+                return null;
+            }
+
+            try (InputStream input = new FileInputStream(apk);
+                 OutputStream output = resolver.openOutputStream(target)) {
+                if (output == null) {
+                    return null;
+                }
+
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = input.read(buffer)) > 0) {
+                    output.write(buffer, 0, read);
+                }
+            }
+
+            ContentValues ready = new ContentValues();
+            ready.put(MediaStore.Downloads.IS_PENDING, 0);
+            resolver.update(target, ready, null, null);
+
+            try (Cursor cursor = resolver.query(
+                target,
+                new String[] { MediaStore.Downloads.DISPLAY_NAME },
+                null,
+                null,
+                null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    String name = cursor.getString(0);
+                    if (name != null && !name.isEmpty()) {
+                        return name;
+                    }
+                }
+            }
+
+            return apk.getName();
+        } catch (Exception error) {
+            Log.w(TAG, "Não foi possível copiar o APK para a pasta Downloads.", error);
+            if (target != null) {
+                try {
+                    resolver.delete(target, null, null);
+                } catch (Exception ignored) {
+                    // O item pendente não chega a aparecer para o usuário.
+                }
+            }
+            return null;
+        }
     }
 
     private void install(File file) {
