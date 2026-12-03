@@ -24,6 +24,7 @@ import android.provider.Settings;
 import android.util.Log;
 import android.widget.Toast;
 
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 
 import org.json.JSONArray;
@@ -130,11 +131,12 @@ final class UpdateManager {
             (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
 
         IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-        if (Build.VERSION.SDK_INT >= 33) {
-            activity.registerReceiver(downloadReceiver, filter, Context.RECEIVER_EXPORTED);
-        } else {
-            activity.registerReceiver(downloadReceiver, filter);
-        }
+        // Broadcast do sistema: entregue mesmo com o receptor não exportado.
+        ContextCompat.registerReceiver(
+            activity,
+            downloadReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
     void checkForUpdates(boolean manual) {

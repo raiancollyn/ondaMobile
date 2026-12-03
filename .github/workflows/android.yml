@@ -83,6 +83,12 @@ jobs:
             ./gradlew assembleDebug --no-daemon
           fi
 
+      - name: Lint
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew lintDebug --no-daemon
+
       - name: Prepare APK
         run: |
           mkdir -p release

@@ -11,8 +11,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
-import android.media.projection.MediaProjectionManager;
-import android.net.Uri;
+import android.media.projection.MediaProjectionManager;import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -23,6 +22,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.Toast;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
@@ -84,6 +84,24 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(OndaMediaPlugin.class);
         super.onCreate(savedInstanceState);
+
+        // O gesto de voltar do Android 16+ não chama mais onBackPressed.
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (getBridge() != null &&
+                    getBridge().getWebView() != null &&
+                    getBridge().getWebView().canGoBack()) {
+                    getBridge().getWebView().goBack();
+                    return;
+                }
+
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+                setEnabled(true);
+            }
+        });
+
         handleDeepLink(getIntent());
         CallService.dismissStaleNotification(getApplicationContext());
         installSystemBarScrims();
@@ -638,18 +656,6 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    @Override
-    public void onBackPressed() {
-        if (getBridge() != null &&
-            getBridge().getWebView() != null &&
-            getBridge().getWebView().canGoBack()) {
-            getBridge().getWebView().goBack();
-            return;
-        }
-
-        super.onBackPressed();
-    }
-
     private void applySafeAreaInsets() {
         if (getBridge() == null || getBridge().getWebView() == null) {
             return;
@@ -661,12 +667,12 @@ public class MainActivity extends BridgeActivity {
             return;
         }
 
-        WindowInsets insets = getWindow().getDecorView().getRootWindowInsets();
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());
         int topPx = 0;
         int bottomPx = 0;
         if (insets != null) {
-            topPx = insets.getInsets(WindowInsets.Type.statusBars()).top;
-            bottomPx = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+            topPx = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top;
+            bottomPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
         }
 
         float density = getResources().getDisplayMetrics().density;

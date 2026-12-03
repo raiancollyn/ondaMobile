@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!--
+        O CameraX exige opt-in para a API Camera2 usada pelo helper do LiveKit.
+        A anotação Java não é reconhecida pelo @OptIn do Kotlin, então o opt-in
+        é declarado aqui para o lint (documentado pelo próprio aviso).
+    -->
+    <issue id="UnsafeOptInUsageError">
+        <option name="opt-in" value="androidx.camera.camera2.interop.ExperimentalCamera2Interop" />
+    </issue>
+</lint>
