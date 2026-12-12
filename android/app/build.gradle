@@ -119,7 +119,7 @@ dependencies {
     implementation "io.livekit:livekit-android:2.18.2"
     implementation "io.livekit:livekit-android-camerax:2.18.2"
     implementation "androidx.lifecycle:lifecycle-service:2.9.4"
-    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
